@@ -9,6 +9,7 @@ This repository holds that source, and nothing else from BitGraph:
 | `enclave/v14/` | The enclave image live since 2026-12-04. PCR0 `10273c68…c52f`. |
 | `enclave/v13/` | The image from 2026-10-19 to 2026-12-04. PCR0 `adaad0be…692f`. |
 | `spec/` | The receipt formats (`BITGRAPH-TOT-1.md`, `BITGRAPH-TOT-2.md`, `SPEC-v2.md`, `SPEC.md`, `CARRIER-4.md`), with test vectors. |
+| `docs/` | The audit bundle format (`BUNDLE-FORMAT.md`) and how to audit a bundle (`HOW-TO-AUDIT.md`). |
 | `PCR0S` | Each version's published PCR0, in full. |
 
 Each `enclave/vN/` folder has the version's source archive, `bitgraph-enclave-vN.tar.gz` (exactly the files the image's Dockerfile copies, plus the pinned build steps in `server/commit-service/reproducible-build/`), and the same files unpacked in `source/` so they can be read here. `enclave/SHA256SUMS` gives each archive's SHA-256.
@@ -37,7 +38,7 @@ The workflow in `.github/workflows/rebuild-enclave.yml` runs the same steps on G
 
 ## Check a receipt itself
 
-The checker is on npm as [`@mikeargento/bitgraph-verify`](https://www.npmjs.com/package/@mikeargento/bitgraph-verify), with its source inside the package. It checks a receipt offline: the signatures, the AWS attestation, and that the PCR0 is one of the published ones above. Every receipt can also be checked on its page at [bitgraph.ing](https://bitgraph.ing).
+The checker is on npm as [`@mikeargento/bitgraph-verify`](https://www.npmjs.com/package/@mikeargento/bitgraph-verify), with its source inside the package; so is the auditor for a whole bundle of receipts, [`@mikeargento/bitgraph-audit`](https://www.npmjs.com/package/@mikeargento/bitgraph-audit). It checks a receipt offline: the signatures, the AWS attestation, and that the PCR0 is one of the published ones above. Every receipt can also be checked on its page at [bitgraph.ing](https://bitgraph.ing).
 
 ## The rest of BitGraph
 
