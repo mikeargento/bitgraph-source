@@ -1,0 +1,69 @@
+name: Rebuild an enclave image from its archive
+
+# Rebuilds a published BitGraph enclave image from its source archive in this repository and checks its PCR0
+# against the one every receipt of that version carries. Run by hand: Actions, this workflow, Run workflow.
+# Anyone can run it in a fork, or run the same steps on any linux/amd64 machine with Docker (see README.md).
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Enclave version (a folder under enclave/)
+        default: v14
+      pcr0:
+        description: The PCR0 the build must match (blank takes the version's published PCR0 from PCR0S)
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  rebuild:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the archive's SHA-256
+        run: |
+          cd enclave
+          grep " ${{ inputs.version }}/" SHA256SUMS | sha256sum -c -
+
+      - name: Unpack it alone, with nothing else from this repository
+        run: |
+          V="${{ inputs.version }}"
+          mkdir "$RUNNER_TEMP/src"
+          tar -xzf "enclave/$V/bitgraph-enclave-$V.tar.gz" -C "$RUNNER_TEMP/src"
+          cd "$RUNNER_TEMP/src/bitgraph-enclave-$V"
+          git init -q && git add -A && git -c user.name=rebuild -c user.email=rebuild@localhost commit -qm source
+          echo "Files: $(git ls-files | wc -l)"
+
+      - name: Build it as user 1000 with umask 0002 (the published build script, unchanged)
+        run: |
+          V="${{ inputs.version }}"
+          NAME="$(getent passwd 1000 | cut -d: -f1)"
+          if [ -z "$NAME" ]; then sudo useradd -m -u 1000 builder; NAME=builder; fi
+          sudo usermod -aG docker "$NAME"
+          sudo cp -r "$RUNNER_TEMP/src" /tmp/src && sudo chown -R 1000 /tmp/src
+          sudo mkdir -p /tmp/out && sudo chown 1000 /tmp/out
+          cd /tmp
+          sudo -u "$NAME" -H git config --global --add safe.directory '*'
+          sudo -u "$NAME" -H bash -c "umask 0002; echo \"build as \$(id -un) \$(id -u), umask \$(umask)\"; cd /tmp/src/bitgraph-enclave-$V && bash server/commit-service/reproducible-build/build-eif.sh HEAD /tmp/out"
+          mkdir -p "$RUNNER_TEMP/eif-out" && sudo cp /tmp/out/pcr0.txt /tmp/out/eif-info.txt "$RUNNER_TEMP/eif-out/" && sudo chown -R "$(id -u)" "$RUNNER_TEMP/eif-out"
+
+      - name: Compare PCR0 with the published one
+        run: |
+          WANT="${{ inputs.pcr0 }}"
+          if [ -z "$WANT" ]; then WANT="$(awk -v v="${{ inputs.version }}" '$1 == v { print $2 }' PCR0S)"; fi
+          GOT="$(cat "$RUNNER_TEMP/eif-out/pcr0.txt")"
+          echo "Built PCR0:     $GOT"
+          echo "Published PCR0: $WANT"
+          test -n "$WANT" && test "$GOT" = "$WANT" && echo "MATCH: the archive builds the published image."
+
+      - name: Keep the measurements
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eif-info-${{ inputs.version }}
+          path: ${{ runner.temp }}/eif-out/eif-info.txt
+          if-no-files-found: ignore
