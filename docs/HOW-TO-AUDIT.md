@@ -34,10 +34,14 @@ The CLI exit code is a bit-flag summary of the report:
 | Code | Meaning |
 |---|---|
 | 0 | Clean: no verification failures, no chain anomalies, no divergences |
-| 1 | Verification failures (including proof-shaped files rejected as unsupported versions; only `bitgraph/1` is supported) |
+| 1 | Verification failures: a proof that does not check, a proof with no valid hardware attestation, or a proof-shaped file rejected as an unsupported version (only `bitgraph/1` is supported) |
 | 2 | Chain anomalies or divergences between valid proofs |
 | 3 | Both 1 and 2 |
 | 64 | Usage or input error; no report produced |
+
+**The hardware attestation is part of every verdict.** A proof is verified only if its AWS Nitro attestation verifies offline, belongs to that proof, and names an accepted enclave image: one of the images BitGraph published, or the `allowedMeasurements` of a trust policy you supply. A signature alone shows that some key signed; nothing else in a proof shows that the key was an enclave's. So a proof whose signatures, counts and links are all in order, with its file beside it, is still a verification failure when its attestation is missing, does not verify, was lifted from another proof, or names an image that is not accepted.
+
+`--hardware report` turns that off: attestation findings are then reported and decide nothing, as in versions before 0.16. Use it only for a bundle whose signer you trust some other way, such as test proofs. A report made that way says so in its summary, and under it a proof made on any computer with any key counts as verified.
 
 A proof whose artifact bytes are absent from the bundle is not a failure by itself; it is reported as artifact-unavailable and its bytes-free checks decide. The same holds for a file that is one of a tree: its proof binds the tree's root, not the file's own hash, so the audit does not match the two. Check that file against its proof with `npx -p @mikeargento/bitgraph-sdk bitgraph verify <file> --proof <file>.bitgraph.json`.
 
